@@ -244,4 +244,92 @@ struct GmailClientTests {
         let query = URLComponents(url: t.requests[0].url!, resolvingAgainstBaseURL: false)!.queryItems!
         #expect(query.first { $0.name == "includeSpamTrash" } == nil)
     }
+
+    @Test func spamThreadsListsTheSpamFolderOncePerThreadWithUnreadFlags() async throws {
+        let t = StubTransport { r in
+            let path = r.url!.path
+            if path.hasSuffix("/messages") {
+                return (jsonData(["messages": [
+                    ["id": "m1", "threadId": "t1"], ["id": "m1b", "threadId": "t1"],
+                    ["id": "m2", "threadId": "t2"], ["id": "m3", "threadId": "t3"],
+                ]]), 200)
+            }
+            let id = String(path.split(separator: "/").last!)
+            if id == "m3" { return (Data(), 404) }
+            let labels = id == "m1" ? ["SPAM", "UNREAD"] : ["SPAM"]
+            return (jsonData(["id": id, "internalDate": "1700000000000", "labelIds": labels,
+                              "payload": ["headers": [["name": "From", "value": "Spammer <s@bad.example>"],
+                                                      ["name": "Subject", "value": "Subject \(id)"]]]]), 200)
+        }
+        let spam = try await makeGmail(t).spamThreads(limit: 5)
+        #expect(spam.map(\.thread.id) == ["t1", "t2"])
+        #expect(spam.map(\.isUnread) == [true, false])
+        #expect(spam[0].thread.subject == "Subject m1")
+        let query = URLComponents(url: t.requests[0].url!, resolvingAgainstBaseURL: false)!.queryItems!
+        #expect(query.filter { $0.name == "labelIds" }.compactMap(\.value) == ["SPAM"])
+        #expect(query.first { $0.name == "includeSpamTrash" }?.value == "true")
+        #expect(t.requests.filter { $0.url!.path.contains("/messages/m1b") }.isEmpty)
+    }
+
+    @Test func spamThreadsStopsAtTheLimit() async throws {
+        let t = StubTransport { r in
+            if r.url!.path.hasSuffix("/messages") {
+                return (jsonData(["messages": (0..<10).map { ["id": "m\($0)", "threadId": "t\($0)"] }]), 200)
+            }
+            return (jsonData(["id": "x", "labelIds": ["SPAM"], "payload": ["headers": []]]), 200)
+        }
+        #expect(try await makeGmail(t).spamThreads(limit: 3).count == 3)
+    }
+
+    @Test func notSpamMovesTheThreadToTheInbox() async throws {
+        let t = StubTransport { _ in (jsonData(["id": "t1"]), 200) }
+        try await makeGmail(t).notSpam(threadId: "t1")
+        let request = t.requests[0]
+        #expect(request.url!.path.hasSuffix("/threads/t1/modify"))
+        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+        #expect(body["addLabelIds"] as? [String] == ["INBOX"])
+        #expect(body["removeLabelIds"] as? [String] == ["SPAM"])
+    }
+
+    private final class ConcurrencyProbe: HTTPTransport, @unchecked Sendable {
+        private let lock = NSLock()
+        private var inFlight = 0
+        private(set) var peak = 0
+
+        func send(_ request: URLRequest) async throws -> (Data, Int) {
+            lock.withLock { inFlight += 1; peak = max(peak, inFlight) }
+            try await Task.sleep(nanoseconds: 20_000_000)
+            lock.withLock { inFlight -= 1 }
+            let id = request.url!.lastPathComponent
+            return (jsonData(["id": id, "labelIds": ["INBOX"], "payload": ["headers": []]]), 200)
+        }
+    }
+
+    @Test func metadataBatchKeepsOrderAndNeverExceedsTheConcurrencyLimit() async throws {
+        let probe = ConcurrencyProbe()
+        let tokens = TokenProvider(client: testClient, refreshToken: "r", transport: probe,
+                                   initial: TokenGrant(accessToken: "tok", refreshToken: nil, expiresIn: 3600))
+        let client = GmailClient(tokens: tokens, transport: probe, base: gmailBase)
+        let refs = (0..<20).map { MessageRef(id: "m\($0)", threadId: "t\($0)") }
+        let metas = try await client.metadata(for: refs, concurrency: 4)
+        #expect(metas.compactMap { $0?.thread.messageID } == refs.map(\.id))
+        #expect(probe.peak <= 4)
+        #expect(probe.peak > 1)
+    }
+
+    @Test func listingsAndMetadataAskForPartialResponses() async throws {
+        let t = StubTransport { r in
+            if r.url!.path.hasSuffix("/messages") { return (jsonData(["messages": [["id": "m1", "threadId": "t1"]]]), 200) }
+            return (jsonData(["id": "m1", "labelIds": ["INBOX"], "payload": ["headers": []]]), 200)
+        }
+        let client = makeGmail(t)
+        _ = try await client.inboxRefs(limit: 5)
+        _ = try await client.unreadRefs(limit: 5)
+        _ = try await client.unreadThreadIDs()
+        _ = try await client.metadata(of: MessageRef(id: "m1", threadId: "t1"))
+        let fields = t.requests.compactMap { r in
+            URLComponents(url: r.url!, resolvingAgainstBaseURL: false)!.queryItems?.first { $0.name == "fields" }?.value
+        }
+        #expect(fields == ["messages(id,threadId)", "messages(id,threadId)", "messages(threadId)", "id,internalDate,labelIds,payload/headers"])
+    }
 }

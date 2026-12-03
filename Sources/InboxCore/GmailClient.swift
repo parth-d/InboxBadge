@@ -104,6 +104,7 @@ public struct GmailClient: Sendable {
     public func unreadRefs(limit: Int) async throws -> [MessageRef] {
         let o = try await get("messages", [
             ("labelIds", "INBOX"), ("labelIds", "UNREAD"), ("maxResults", String(max(limit * 3, 50))),
+            ("fields", "messages(id,threadId)"),
         ])
         var seen = Set<String>()
         var refs: [MessageRef] = []
@@ -115,10 +116,32 @@ public struct GmailClient: Sendable {
         return refs
     }
 
+    public func inboxRefs(limit: Int) async throws -> [MessageRef] {
+        let o = try await get("messages", [
+            ("labelIds", "INBOX"), ("maxResults", String(min(500, max(limit * 3, 50)))), ("fields", "messages(id,threadId)"),
+        ])
+        var seen = Set<String>()
+        var refs: [MessageRef] = []
+        for m in o["messages"] as? [[String: Any]] ?? [] {
+            guard let id = m["id"] as? String, let thread = m["threadId"] as? String else { continue }
+            if seen.insert(thread).inserted { refs.append(MessageRef(id: id, threadId: thread)) }
+            if refs.count == limit { break }
+        }
+        return refs
+    }
+
+    public func unreadThreadIDs() async throws -> Set<String> {
+        let o = try await get("messages", [
+            ("labelIds", "INBOX"), ("labelIds", "UNREAD"), ("maxResults", "500"), ("fields", "messages(threadId)"),
+        ])
+        return Set((o["messages"] as? [[String: Any]] ?? []).compactMap { $0["threadId"] as? String })
+    }
+
     public func metadata(of ref: MessageRef) async throws -> MessageMeta {
         let o = try await get("messages/\(ref.id)", [
             ("format", "metadata"), ("metadataHeaders", "From"),
             ("metadataHeaders", "Subject"), ("metadataHeaders", "Message-ID"),
+            ("fields", "id,internalDate,labelIds,payload/headers"),
         ])
         let headers = (o["payload"] as? [String: Any])?["headers"] as? [[String: Any]] ?? []
         func header(_ name: String) -> String {
@@ -147,6 +170,47 @@ public struct GmailClient: Sendable {
     public func spamSummary() async throws -> SpamSummary {
         let o = try await get("labels/SPAM")
         return SpamSummary(unread: o["threadsUnread"] as? Int ?? 0, total: o["threadsTotal"] as? Int ?? 0)
+    }
+
+    public func spamThreads(limit: Int) async throws -> [MailThread] {
+        let o = try await get("messages", [
+            ("labelIds", "SPAM"), ("includeSpamTrash", "true"), ("maxResults", String(max(limit * 2, 25))),
+            ("fields", "messages(id,threadId)"),
+        ])
+        var seen = Set<String>()
+        var refs: [MessageRef] = []
+        for m in o["messages"] as? [[String: Any]] ?? [] {
+            guard let id = m["id"] as? String, let thread = m["threadId"] as? String else { continue }
+            if seen.insert(thread).inserted { refs.append(MessageRef(id: id, threadId: thread)) }
+            if refs.count == limit { break }
+        }
+        let metas = try await metadata(for: refs)
+        return zip(refs, metas).compactMap { _, meta in
+            meta.map { MailThread(thread: $0.thread, isUnread: $0.labelIds.contains("UNREAD")) }
+        }
+    }
+
+    public func metadata(for refs: [MessageRef], concurrency: Int = 6) async throws -> [MessageMeta?] {
+        var results = [MessageMeta?](repeating: nil, count: refs.count)
+        try await withThrowingTaskGroup(of: (Int, MessageMeta?).self) { group in
+            func spawn(_ index: Int, _ group: inout ThrowingTaskGroup<(Int, MessageMeta?), Error>) {
+                let ref = refs[index]
+                group.addTask {
+                    do { return (index, try await self.metadata(of: ref)) } catch InboxError.notFound { return (index, nil) }
+                }
+            }
+            var next = 0
+            while next < min(concurrency, refs.count) { spawn(next, &group); next += 1 }
+            while let (index, meta) = try await group.next() {
+                results[index] = meta
+                if next < refs.count { spawn(next, &group); next += 1 }
+            }
+        }
+        return results
+    }
+
+    public func notSpam(threadId: String) async throws {
+        _ = try await call("POST", "threads/\(threadId)/modify", body: ["addLabelIds": ["INBOX"], "removeLabelIds": ["SPAM"]])
     }
 
     @discardableResult

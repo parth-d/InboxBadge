@@ -17,8 +17,24 @@ final class AppModel {
         didSet {
             UserDefaults.standard.set(showSpam, forKey: "showSpam")
             if showSpam { for email in runtimes.keys { Task { await refreshSpam(email) } } }
-            else { for i in accounts.indices { accounts[i].spam = nil } }
+            else { for i in accounts.indices { accounts[i].spam = nil; accounts[i].spamThreads = nil; accounts[i].spamLoadFailed = false } }
         }
+    }
+    static let inboxLimitChoices = [25, 50, 100, 200]
+    var inboxLimit: Int = {
+        let saved = UserDefaults.standard.integer(forKey: "inboxLimit")
+        return AppModel.inboxLimitChoices.contains(saved) ? saved : 50
+    }() {
+        didSet {
+            UserDefaults.standard.set(inboxLimit, forKey: "inboxLimit")
+            mailState.inboxLimit = inboxLimit
+            refreshSelectedInbox()
+        }
+    }
+    @ObservationIgnored var mailWindowVisible = false
+    @ObservationIgnored private var lastFocusRefresh = Date.distantPast
+    var openWindowAtLaunch: Bool = UserDefaults.standard.bool(forKey: "openWindowAtLaunch") {
+        didSet { UserDefaults.standard.set(openWindowAtLaunch, forKey: "openWindowAtLaunch") }
     }
     private(set) var openAtLogin = LoginItem.isEnabled
     private(set) var soundName: String = UserDefaults.standard.string(forKey: "notificationSound") ?? "None"
@@ -50,6 +66,8 @@ final class AppModel {
     @ObservationIgnored private var storedClient: OAuthClient?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
 
+    @ObservationIgnored let mailState = MailWindowState()
+    @ObservationIgnored var presentMailWindow: () -> Void = {}
     @ObservationIgnored private let notifications = NotificationRouter()
     @ObservationIgnored private let settingsWindow = SettingsWindow()
     @ObservationIgnored private let soundPlayer = SoundPlayer()
@@ -60,9 +78,11 @@ final class AppModel {
         let client: GmailClient
         let poller: AccountPoller
         let loop: PollLoop
+        let lister: InboxLister
     }
 
     init() {
+        mailState.inboxLimit = inboxLimit
         environment.onWake = { [weak self] in
             Task { @MainActor in await self?.pokeAll() }
         }
@@ -139,6 +159,8 @@ final class AppModel {
 
     func checkNow() async {
         await pokeAll()
+        if let email = spamEmail { await refreshSpam(email) }
+        if let email = mailboxEmail { await refreshInbox(email) }
     }
 
     func setOpenAtLogin(_ enabled: Bool) {
@@ -185,7 +207,168 @@ final class AppModel {
         settingsWindow.show(model: self)
     }
 
+    private var mailboxEmail: String? {
+        if case .account(let email) = mailState.mailbox, accounts.contains(where: { $0.email == email }) { return email }
+        return nil
+    }
+
+    private var spamEmail: String? {
+        if case .spam(let email) = mailState.mailbox, accounts.contains(where: { $0.email == email && $0.spam != nil }) { return email }
+        return nil
+    }
+
+    var isSpamMailbox: Bool { spamEmail != nil }
+    var isInboxMailbox: Bool { mailboxEmail != nil }
+
+    private func visibleItems() -> [ListedThread] {
+        if let email = spamEmail, let account = accounts.first(where: { $0.email == email }) {
+            let all = (account.spamThreads ?? []).map { ListedThread(email: email, thread: $0.thread) }
+            return MailList.filter(all, query: mailState.query)
+        }
+        if let email = mailboxEmail, let account = accounts.first(where: { $0.email == email }) {
+            return MailList.inbox(email: email, loaded: account.inboxThreads, fallback: account.threads,
+                                  unreadOnly: mailState.unreadOnly, query: mailState.query)
+        }
+        return MailList.visible(accounts.map { ($0.email, $0.threads) }, only: mailboxEmail, query: mailState.query)
+    }
+
+    func refreshInbox(_ email: String) async {
+        guard let runtime = runtimes[email] else { return }
+        guard let list = try? await runtime.lister.load(limit: inboxLimit) else { return }
+        if let i = accounts.firstIndex(where: { $0.email == email }), accounts[i].inboxThreads != list { accounts[i].inboxThreads = list }
+    }
+
+    func refreshSelectedInbox() {
+        guard mailWindowVisible, let email = mailboxEmail else { return }
+        Task { await refreshInbox(email) }
+    }
+
+    func windowDidClose() {
+        mailWindowVisible = false
+        lastFocusRefresh = .distantPast
+        for i in accounts.indices { accounts[i].inboxThreads = nil; accounts[i].spamThreads = nil }
+    }
+
+    var canOpenMailboxInGmail: Bool {
+        if case .allUnread = mailState.mailbox { return false }
+        return mailboxEmail != nil || spamEmail != nil
+    }
+
+    func openMailboxInGmail() {
+        if let email = spamEmail { NSWorkspace.shared.open(GmailLinks.spam(email: email)) }
+        else if let email = mailboxEmail { NSWorkspace.shared.open(GmailLinks.inbox(email: email)) }
+    }
+
+    var hasVisibleSelection: Bool {
+        let selected = mailState.selected
+        return !selected.isEmpty && visibleItems().contains { selected.contains($0.id) }
+    }
+
+    func openSelected(_ ids: Set<String>) {
+        let targets = visibleItems().filter { ids.contains($0.id) }.prefix(5)
+        let inSpam = spamEmail != nil
+        for item in targets {
+            NSWorkspace.shared.open(inSpam ? GmailLinks.spamThread(email: item.email, threadId: item.thread.id)
+                                           : GmailLinks.thread(email: item.email, threadId: item.thread.id))
+        }
+    }
+
+    func markReadSelected(_ ids: Set<String>) {
+        if spamEmail != nil { applySpam(ids, .markRead); return }
+        applyToSelection(ids, removesRows: mailboxEmail == nil || mailState.unreadOnly) { markRead(email: $0.email, threadId: $0.thread.id) }
+    }
+
+    func notSpamSelected(_ ids: Set<String>) { applySpam(ids, .notSpam) }
+
+    func trashSelected(_ ids: Set<String>) {
+        if spamEmail != nil { applySpam(ids, .trash); return }
+        applyToSelection(ids, removesRows: true) { trash(email: $0.email, threadId: $0.thread.id) }
+    }
+
+    private func applyToSelection(_ ids: Set<String>, removesRows: Bool, _ action: (ListedThread) -> Void) {
+        let items = visibleItems()
+        let targets = items.filter { ids.contains($0.id) }
+        guard !targets.isEmpty else { return }
+        let removed = Set(targets.map(\.id))
+        let next = MailList.selectionAfterRemoving(removed, from: items)
+        for target in targets { action(target) }
+        if !removesRows || mailState.selected.isDisjoint(with: removed) { return }
+        mailState.selected = next.map { [$0] } ?? []
+    }
+
+    private enum SpamChange { case markRead, trash, notSpam }
+
+    private func applySpam(_ ids: Set<String>, _ change: SpamChange) {
+        guard let email = spamEmail, let runtime = runtimes[email],
+              let i = accounts.firstIndex(where: { $0.email == email }) else { return }
+        let items = visibleItems()
+        let targets = items.filter { ids.contains($0.id) }
+        guard !targets.isEmpty else { return }
+        let removed = Set(targets.map(\.id))
+        let unreadBefore = targets.filter { target in accounts[i].spamThreads?.first { $0.id == target.thread.id }?.isUnread ?? false }.count
+        accounts[i].spam?.unread = max(0, (accounts[i].spam?.unread ?? 0) - unreadBefore)
+        switch change {
+        case .markRead:
+            if let all = accounts[i].spamThreads {
+                accounts[i].spamThreads = all.map { item in
+                    var copy = item
+                    if removed.contains(ListedThread.makeID(email: email, threadId: item.id)) { copy.isUnread = false }
+                    return copy
+                }
+            }
+        case .trash, .notSpam:
+            accounts[i].spamThreads?.removeAll { removed.contains(ListedThread.makeID(email: email, threadId: $0.id)) }
+            accounts[i].spam?.total = max(0, (accounts[i].spam?.total ?? 0) - targets.count)
+            if !mailState.selected.isDisjoint(with: removed) {
+                mailState.selected = MailList.selectionAfterRemoving(removed, from: items).map { [$0] } ?? []
+            }
+        }
+        let client = runtime.client
+        let threadIds = targets.map(\.thread.id)
+        let failure = ["Could not mark as read", "Could not delete", "Could not move out of spam"][change == .markRead ? 0 : (change == .trash ? 1 : 2)]
+        Task {
+            for threadId in threadIds {
+                await perform(failure, email: email) {
+                    switch change {
+                    case .markRead: try await client.markRead(threadId: threadId)
+                    case .trash: try await client.trash(threadId: threadId)
+                    case .notSpam: try await client.notSpam(threadId: threadId)
+                    }
+                }
+            }
+            if change == .notSpam { await resyncAccount(email) }
+            await refreshSpam(email)
+        }
+    }
+
+    func markAllReadEverywhere() {
+        for account in accounts where account.unread > 0 { markAllRead(email: account.email) }
+        mailState.selected = []
+    }
+
+    func requestMarkAllRead() {
+        if let email = spamEmail { markSpamRead(email: email); return }
+        markAllReadInMailbox()
+    }
+
+    func markAllReadInMailbox() {
+        let email = mailboxEmail
+        for account in accounts where (email == nil || account.email == email) && account.unread > 0 {
+            markAllRead(email: account.email)
+        }
+        mailState.selected = []
+    }
+
+    func refreshSelectedSpam() {
+        guard showSpam, let email = spamEmail else { return }
+        Task { await refreshSpam(email) }
+    }
+
     func popoverWillOpen() {
+        let now = Date()
+        guard now.timeIntervalSince(lastFocusRefresh) > 15 else { return }
+        lastFocusRefresh = now
+        refreshSelectedInbox()
         guard showSpam else { return }
         for email in runtimes.keys { Task { await refreshSpam(email) } }
     }
@@ -194,6 +377,12 @@ final class AppModel {
         guard showSpam, let runtime = runtimes[email] else { return }
         let summary = try? await runtime.client.spamSummary()
         if let i = accounts.firstIndex(where: { $0.email == email }), accounts[i].spam != summary { accounts[i].spam = summary }
+        if spamEmail == email {
+            let list = try? await runtime.client.spamThreads(limit: 30)
+            if let i = accounts.firstIndex(where: { $0.email == email }) {
+                if let list { accounts[i].spamThreads = list; accounts[i].spamLoadFailed = false } else { accounts[i].spamLoadFailed = true }
+            }
+        }
     }
 
     func markSpamRead(email: String) {
@@ -207,15 +396,8 @@ final class AppModel {
 
     func trashSpam(email: String) {
         guard let runtime = runtimes[email], let i = accounts.firstIndex(where: { $0.email == email }) else { return }
-        let count = accounts[i].spam?.total ?? 0
-        let alert = NSAlert()
-        alert.messageText = "Move all spam in \(accounts[i].title) to Trash?"
-        alert.informativeText = "\(count) spam conversation\(count == 1 ? "" : "s") will be moved to Trash. Gmail keeps them there for 30 days."
-        alert.addButton(withTitle: "Move to Trash")
-        alert.addButton(withTitle: "Cancel")
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
         accounts[i].spam = SpamSummary(unread: 0, total: 0)
+        accounts[i].spamThreads = accounts[i].spamThreads == nil ? nil : []
         Task {
             await perform("Could not move spam to Trash", email: email) { _ = try await runtime.client.trashSpam() }
             await refreshSpam(email)
@@ -224,25 +406,32 @@ final class AppModel {
 
     func markRead(email: String, threadId: String) {
         guard let runtime = runtimes[email], let i = accounts.firstIndex(where: { $0.email == email }) else { return }
-        if accounts[i].threads.contains(where: { $0.id == threadId }) {
-            accounts[i].threads.removeAll { $0.id == threadId }
-            accounts[i].unread = max(0, accounts[i].unread - 1)
+        var wasUnread = accounts[i].threads.contains(where: { $0.id == threadId })
+        accounts[i].threads.removeAll { $0.id == threadId }
+        if let k = accounts[i].inboxThreads?.firstIndex(where: { $0.id == threadId }) {
+            wasUnread = wasUnread || accounts[i].inboxThreads![k].isUnread
+            accounts[i].inboxThreads![k].isUnread = false
         }
+        if wasUnread { accounts[i].unread = max(0, accounts[i].unread - 1) }
         Task { await perform("Could not mark as read", email: email) { try await runtime.client.markRead(threadId: threadId) } }
     }
 
     func trash(email: String, threadId: String) {
         guard let runtime = runtimes[email], let i = accounts.firstIndex(where: { $0.email == email }) else { return }
-        if accounts[i].threads.contains(where: { $0.id == threadId }) {
-            accounts[i].threads.removeAll { $0.id == threadId }
-            accounts[i].unread = max(0, accounts[i].unread - 1)
+        var wasUnread = accounts[i].threads.contains(where: { $0.id == threadId })
+        accounts[i].threads.removeAll { $0.id == threadId }
+        if let k = accounts[i].inboxThreads?.firstIndex(where: { $0.id == threadId }) {
+            wasUnread = wasUnread || accounts[i].inboxThreads![k].isUnread
+            accounts[i].inboxThreads!.remove(at: k)
         }
+        if wasUnread { accounts[i].unread = max(0, accounts[i].unread - 1) }
         Task { await perform("Could not delete", email: email) { try await runtime.client.trash(threadId: threadId) } }
     }
 
     func markAllRead(email: String) {
         guard let runtime = runtimes[email], let i = accounts.firstIndex(where: { $0.email == email }) else { return }
         accounts[i].threads = []
+        accounts[i].inboxThreads = accounts[i].inboxThreads?.map { MailThread(thread: $0.thread, isUnread: false) }
         accounts[i].unread = 0
         Task { await perform("Could not mark all as read", email: email) { _ = try await runtime.client.markAllRead() } }
     }
@@ -289,7 +478,7 @@ final class AppModel {
                 throw error
             }
         }
-        runtimes[email] = Runtime(tokens: tokens, client: client, poller: poller, loop: loop)
+        runtimes[email] = Runtime(tokens: tokens, client: client, poller: poller, loop: loop, lister: InboxLister(client: client))
         if !accounts.contains(where: { $0.email == email }) { accounts.append(AccountView(email: email, label: UserDefaults.standard.string(forKey: Self.labelKey(email)) ?? "")) }
         Task { await loop.start() }
     }
@@ -299,6 +488,7 @@ final class AppModel {
         accounts[i].unread = snapshot.unreadCount
         accounts[i].threads = snapshot.threads
         log.info("snapshot unread=\(snapshot.unreadCount) listed=\(snapshot.threads.count)")
+        if mailWindowVisible, mailboxEmail == email { Task { await refreshInbox(email) } }
     }
 
     private func notify(_ mail: [UnreadThread], email: String) {
