@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func trashSelected() { model.trashSelected(model.mailState.selected) }
     @objc func markAllRead() { model.requestMarkAllRead() }
     @objc func openMailbox() { model.openMailboxInGmail() }
-    @objc func markAllAccountsRead() { model.requestMarkAllAccountsRead() }
+    @objc func markAllAccountsRead() { model.markAllReadEverywhere() }
     @objc func notSpamSelected() { model.notSpamSelected(model.mailState.selected) }
     @objc func focusSearch() { mailWindow.focusSearch() }
 

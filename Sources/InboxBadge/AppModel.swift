@@ -340,11 +340,6 @@ final class AppModel {
         }
     }
 
-    func requestMarkAllAccountsRead() {
-        let withUnread = accounts.filter { $0.unread > 0 }
-        if withUnread.count > 1 { mailState.confirmingMarkAll = true } else { markAllReadEverywhere() }
-    }
-
     func markAllReadEverywhere() {
         for account in accounts where account.unread > 0 { markAllRead(email: account.email) }
         mailState.selected = []
@@ -352,8 +347,7 @@ final class AppModel {
 
     func requestMarkAllRead() {
         if let email = spamEmail { markSpamRead(email: email); return }
-        let withUnread = accounts.filter { ($0.email == mailboxEmail || mailboxEmail == nil) && $0.unread > 0 }
-        if mailboxEmail == nil && withUnread.count > 1 { mailState.confirmingMarkAll = true } else { markAllReadInMailbox() }
+        markAllReadInMailbox()
     }
 
     func markAllReadInMailbox() {
@@ -401,15 +395,8 @@ final class AppModel {
 
     func trashSpam(email: String) {
         guard let runtime = runtimes[email], let i = accounts.firstIndex(where: { $0.email == email }) else { return }
-        let count = accounts[i].spam?.total ?? 0
-        let alert = NSAlert()
-        alert.messageText = "Move all spam in \(accounts[i].title) to Trash?"
-        alert.informativeText = "\(count) spam conversation\(count == 1 ? "" : "s") will be moved to Trash. Gmail keeps them there for 30 days."
-        alert.addButton(withTitle: "Move to Trash")
-        alert.addButton(withTitle: "Cancel")
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
         accounts[i].spam = SpamSummary(unread: 0, total: 0)
+        accounts[i].spamThreads = accounts[i].spamThreads == nil ? nil : []
         Task {
             await perform("Could not move spam to Trash", email: email) { _ = try await runtime.client.trashSpam() }
             await refreshSpam(email)

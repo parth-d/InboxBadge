@@ -192,12 +192,6 @@ private struct MailSplitView: View {
         .navigationSubtitle(subtitle)
         .searchable(text: Binding(get: { state.query }, set: { state.query = $0 }), placement: .toolbar, prompt: spamAccount == nil ? "Filter unread" : "Filter spam")
         .toolbar { toolbar }
-        .confirmationDialog("Mark all unread mail in every account as read?",
-                            isPresented: Binding(get: { state.confirmingMarkAll }, set: { state.confirmingMarkAll = $0 }),
-                            titleVisibility: .visible) {
-            Button("Mark All as Read") { actions.confirmMarkAllRead() }
-            Button("Cancel", role: .cancel) {}
-        }
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -225,7 +219,7 @@ private struct MailSplitView: View {
                     .help("Move the selected mail back to the Inbox (⇧⌘J)")
                 Menu {
                     Button("Mark All Spam as Read") { actions.markAllRead() }.disabled((account.spam?.unread ?? 0) == 0)
-                    Button("Move All Spam to Trash…", role: .destructive) { actions.account.trashSpam(account.email) }
+                    Button("Move All Spam to Trash", role: .destructive) { actions.account.trashSpam(account.email) }
                         .disabled((account.spam?.total ?? 0) == 0)
                     Divider()
                     Button("Open Spam in Gmail") { actions.account.openSpam(account.email) }

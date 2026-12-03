@@ -86,7 +86,6 @@ public final class MailWindowState {
     public var mailbox: MailboxSelection = .allUnread
     public var selected: Set<String> = []
     public var query = ""
-    public var confirmingMarkAll = false
     public var unreadOnly = false
     public var inboxLimit = 50
 
@@ -99,21 +98,19 @@ public struct MailWindowActions {
     public var markRead: (Set<String>) -> Void
     public var trash: (Set<String>) -> Void
     public var markAllRead: () -> Void
-    public var confirmMarkAllRead: () -> Void
     public var refreshSpam: () -> Void
     public var notSpam: (Set<String>) -> Void
     public var refreshInbox: () -> Void
 
     public init(account: PopoverActions, open: @escaping (Set<String>) -> Void, markRead: @escaping (Set<String>) -> Void,
                 trash: @escaping (Set<String>) -> Void, markAllRead: @escaping () -> Void,
-                confirmMarkAllRead: @escaping () -> Void, refreshSpam: @escaping () -> Void,
+                refreshSpam: @escaping () -> Void,
                 notSpam: @escaping (Set<String>) -> Void, refreshInbox: @escaping () -> Void) {
         self.account = account
         self.open = open
         self.markRead = markRead
         self.trash = trash
         self.markAllRead = markAllRead
-        self.confirmMarkAllRead = confirmMarkAllRead
         self.refreshSpam = refreshSpam
         self.notSpam = notSpam
         self.refreshInbox = refreshInbox
