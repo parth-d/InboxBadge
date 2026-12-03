@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model: AppModel
     private var statusItem: NSStatusItem?
     private let popover = NSPopover()
+    private let mailWindow = MailWindow()
     private var observers: [NSObjectProtocol] = []
 
     init(model: AppModel) {
@@ -30,7 +31,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: close))
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main, using: close))
+        NSApp.mainMenu = AppMenu.build(target: self)
+        model.presentMailWindow = { [weak self] in self?.showMailWindow() }
+        mailWindow.onBecomeKey = { [weak self] in self?.model.popoverWillOpen() }
         track()
+        if model.openWindowAtLaunch { showMailWindow() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showMailWindow()
+        return false
+    }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        let check = NSMenuItem(title: "Check for New Mail", action: #selector(checkNow), keyEquivalent: "")
+        check.target = self
+        let settings = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: "")
+        settings.target = self
+        menu.addItem(check)
+        menu.addItem(settings)
+        return menu
+    }
+
+    private func showMailWindow() {
+        popover.performClose(nil)
+        mailWindow.show(model: model)
+        model.popoverWillOpen()
+    }
+
+    @objc func showSettings() { model.openSettings() }
+    @objc func checkNow() { Task { await model.checkNow() } }
+    @objc func openSelected() { model.openSelected(model.mailState.selected) }
+    @objc func markSelectedRead() { model.markReadSelected(model.mailState.selected) }
+    @objc func trashSelected() { model.trashSelected(model.mailState.selected) }
+    @objc func markAllRead() { model.requestMarkAllRead() }
+    @objc func focusSearch() { mailWindow.focusSearch() }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        let editing = NSApp.keyWindow?.firstResponder is NSText
+        switch item.action {
+        case #selector(openSelected), #selector(markSelectedRead):
+            return mailWindow.isKey && model.hasVisibleSelection
+        case #selector(trashSelected):
+            return mailWindow.isKey && model.hasVisibleSelection && !editing
+        case #selector(markAllRead), #selector(focusSearch):
+            return mailWindow.isKey
+        default:
+            return true
+        }
     }
 
     private func track() {
@@ -46,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let needsSignIn = model.accounts.contains { $0.status == .reauthRequired }
         statusItem?.button?.title = unread > 0 ? " \(unread)" : ""
         statusItem?.button?.image = MenuBarIcon.image(dot: needsSignIn ? .systemOrange : (unread > 0 ? .systemRed : nil))
+        NSApp.dockTile.badgeLabel = unread > 0 ? "\(unread)" : nil
         statusItem?.button?.setAccessibilityLabel(unread > 0 ? "InboxBadge, \(unread) unread" : "InboxBadge")
     }
 

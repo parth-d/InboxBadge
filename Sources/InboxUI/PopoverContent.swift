@@ -153,7 +153,7 @@ private struct AccountCard: View {
     }
 }
 
-private struct SpamRow: View {
+struct SpamRow: View {
     let spam: SpamSummary
     let email: String
     let actions: PopoverActions
@@ -208,7 +208,7 @@ private struct ThreadRow: View {
     }
 }
 
-private struct IconButton: View {
+struct IconButton: View {
     let symbol: String
     let help: String
     let action: () -> Void
@@ -230,6 +230,7 @@ private struct FooterBar: View {
         HStack(spacing: 14) {
             Button { actions.checkNow() } label: { Label("Check now", systemImage: "arrow.clockwise") }
             Spacer()
+            Button { actions.openWindow() } label: { Image(systemName: "macwindow") }.help("Open the InboxBadge window")
             Button { actions.openSettings() } label: { Image(systemName: "gearshape") }.help("Settings")
             Button { actions.quit() } label: { Image(systemName: "power") }.help("Quit InboxBadge")
         }

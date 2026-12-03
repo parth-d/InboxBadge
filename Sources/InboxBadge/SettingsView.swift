@@ -23,6 +23,7 @@ struct SettingsView: View {
                     ForEach(AppModel.soundChoices, id: \.self) { Text($0).tag($0) }
                 }
                 Toggle("Show a spam section for each account", isOn: Binding(get: { model.showSpam }, set: { model.showSpam = $0 }))
+                Toggle("Open window at launch", isOn: Binding(get: { model.openWindowAtLaunch }, set: { model.openWindowAtLaunch = $0 }))
                 Toggle("Open at login", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
                 if let error = model.loginItemError { Text(error).font(.caption).foregroundStyle(.red) }
             }

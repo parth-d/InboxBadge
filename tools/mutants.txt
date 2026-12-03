@@ -110,5 +110,17 @@ Sources/InboxCore/KeychainStore.swift@@@if vault.client == nil { vault.client = 
 Sources/InboxCore/KeychainStore.swift@@@if vault.accounts.isEmpty && vault.client == nil { try deleteItem(Self.bundleAccount); return }@@@if vault.accounts.isEmpty { try deleteItem(Self.bundleAccount); return }@@@theGoogleClientSurvivesRemovingEveryAccount
 Sources/InboxCore/KeychainStore.swift@@@return Vault(accounts: (try? JSONDecoder().decode([StoredAccount].self, from: data)) ?? [], client: nil)@@@return Vault()@@@aBundleWrittenAsABareAccountListStillLoads
 Sources/InboxCore/KeychainStore.swift@@@return vault.client ?? vault.accounts.first?.client@@@return vault.client@@@aBundleWrittenAsABareAccountListStillLoads
-
 Sources/InboxCore/KeychainStore.swift@@@for item in legacy { try? deleteItem(item.itemAccount) }@@@for _ in legacy { try? deleteItem(Self.bundleAccount) }@@@aLegacyItemAddedAfterTheVaultExistsMergesWithoutLosingTheVault
+Sources/InboxCore/MailList.swift@@@case let (x?, y?) where x != y: return x > y@@@case let (x?, y?) where x != y: return x < y@@@unifiedListIsNewestFirstAcrossAccountsWithUndatedLast
+Sources/InboxCore/MailList.swift@@@case (_?, nil): return true@@@case (_?, nil): return false@@@unifiedListIsNewestFirstAcrossAccountsWithUndatedLast
+Sources/InboxCore/MailList.swift@@@default: return a.order < b.order@@@default: return a.order > b.order@@@unifiedListKeepsAccountOrderForEqualDates
+Sources/InboxCore/MailList.swift@@@"\(email)\u{1F}\(threadId)"@@@"\(threadId)"@@@rowIdentityIsScopedToTheAccount
+Sources/InboxCore/MailList.swift@@@terms.allSatisfy { haystack.contains($0) }@@@terms.contains { haystack.contains($0) }@@@filterNeedsEveryTermAndIgnoresCase
+Sources/InboxCore/MailList.swift@@@(item.thread.from + "\n" + item.thread.subject).lowercased()@@@(item.thread.from + "\n" + item.thread.subject)@@@filterNeedsEveryTermAndIgnoresCase
+Sources/InboxCore/MailList.swift@@@(item.thread.from + "\n" + item.thread.subject).lowercased()@@@item.thread.subject.lowercased()@@@filterNeedsEveryTermAndIgnoresCase
+Sources/InboxCore/MailList.swift@@@guard !terms.isEmpty else { return items }@@@guard !terms.isEmpty else { return [] }@@@blankFilterKeepsEveryRow
+Sources/InboxCore/MailList.swift@@@return items[..<last].last(where: { !removed.contains($0.id) })?.id@@@return nil@@@selectionFallsBackToThePreviousRowAtTheEnd
+Sources/InboxCore/MailList.swift@@@guard let last = items.lastIndex(where: { removed.contains($0.id) }) else { return nil }@@@guard let last = items.firstIndex(where: { removed.contains($0.id) }) else { return nil }@@@selectionSkipsOtherRemovedRowsAndEndsEmpty
+Sources/InboxCore/MailList.swift@@@accounts.filter { email == nil || $0.email == email }@@@accounts.filter { _ in true }@@@visibleListIsScopedToOneAccountAndFiltered
+Sources/InboxCore/MailList.swift@@@filter(unified(accounts.filter { email == nil || $0.email == email }), query: query)@@@unified(accounts.filter { email == nil || $0.email == email })@@@visibleListIsScopedToOneAccountAndFiltered
+Sources/InboxCore/MailList.swift@@@if let next = items[(last + 1)...].first { return next.id }@@@if let next = items[(last + 1)...].last { return next.id }@@@selectionMovesToTheNextRowAfterRemoval

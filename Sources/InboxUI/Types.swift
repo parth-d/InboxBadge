@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import InboxCore
 
 public enum AccountStatus: Equatable, Sendable {
@@ -43,12 +44,13 @@ public struct PopoverActions {
     public var checkNow: () -> Void
     public var openSettings: () -> Void
     public var quit: () -> Void
+    public var openWindow: () -> Void
 
     public init(openThread: @escaping (String, String) -> Void, markRead: @escaping (String, String) -> Void,
                 trash: @escaping (String, String) -> Void, markAllRead: @escaping (String) -> Void,
                 openInbox: @escaping (String) -> Void, openSpam: @escaping (String) -> Void,
                 markSpamRead: @escaping (String) -> Void, trashSpam: @escaping (String) -> Void, checkNow: @escaping () -> Void,
-                openSettings: @escaping () -> Void, quit: @escaping () -> Void) {
+                openSettings: @escaping () -> Void, quit: @escaping () -> Void, openWindow: @escaping () -> Void = {}) {
         self.openThread = openThread
         self.markRead = markRead
         self.trash = trash
@@ -60,10 +62,47 @@ public struct PopoverActions {
         self.checkNow = checkNow
         self.openSettings = openSettings
         self.quit = quit
+        self.openWindow = openWindow
     }
 
     public static let none = PopoverActions(openThread: { _, _ in }, markRead: { _, _ in }, trash: { _, _ in },
                                             markAllRead: { _ in }, openInbox: { _ in }, openSpam: { _ in },
                                             markSpamRead: { _ in }, trashSpam: { _ in }, checkNow: {},
                                             openSettings: {}, quit: {})
+}
+
+public enum MailboxSelection: Hashable, Sendable {
+    case allUnread
+    case account(String)
+}
+
+@MainActor
+@Observable
+public final class MailWindowState {
+    public var mailbox: MailboxSelection = .allUnread
+    public var selected: Set<String> = []
+    public var query = ""
+    public var confirmingMarkAll = false
+
+    public init() {}
+}
+
+public struct MailWindowActions {
+    public var account: PopoverActions
+    public var open: (Set<String>) -> Void
+    public var markRead: (Set<String>) -> Void
+    public var trash: (Set<String>) -> Void
+    public var markAllRead: () -> Void
+    public var confirmMarkAllRead: () -> Void
+
+    public init(account: PopoverActions, open: @escaping (Set<String>) -> Void, markRead: @escaping (Set<String>) -> Void,
+                trash: @escaping (Set<String>) -> Void, markAllRead: @escaping () -> Void,
+                confirmMarkAllRead: @escaping () -> Void) {
+        self.account = account
+        self.open = open
+        self.markRead = markRead
+        self.trash = trash
+        self.markAllRead = markAllRead
+        self.confirmMarkAllRead = confirmMarkAllRead
+    }
 }

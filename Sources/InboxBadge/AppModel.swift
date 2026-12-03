@@ -20,6 +20,9 @@ final class AppModel {
             else { for i in accounts.indices { accounts[i].spam = nil } }
         }
     }
+    var openWindowAtLaunch: Bool = UserDefaults.standard.bool(forKey: "openWindowAtLaunch") {
+        didSet { UserDefaults.standard.set(openWindowAtLaunch, forKey: "openWindowAtLaunch") }
+    }
     private(set) var openAtLogin = LoginItem.isEnabled
     private(set) var soundName: String = UserDefaults.standard.string(forKey: "notificationSound") ?? "None"
     static let soundChoices: [String] = {
@@ -50,6 +53,8 @@ final class AppModel {
     @ObservationIgnored private var storedClient: OAuthClient?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
 
+    @ObservationIgnored let mailState = MailWindowState()
+    @ObservationIgnored var presentMailWindow: () -> Void = {}
     @ObservationIgnored private let notifications = NotificationRouter()
     @ObservationIgnored private let settingsWindow = SettingsWindow()
     @ObservationIgnored private let soundPlayer = SoundPlayer()
@@ -183,6 +188,57 @@ final class AppModel {
 
     func openSettings() {
         settingsWindow.show(model: self)
+    }
+
+    private var mailboxEmail: String? {
+        if case .account(let email) = mailState.mailbox, accounts.contains(where: { $0.email == email }) { return email }
+        return nil
+    }
+
+    private func visibleItems() -> [ListedThread] {
+        MailList.visible(accounts.map { ($0.email, $0.threads) }, only: mailboxEmail, query: mailState.query)
+    }
+
+    var hasVisibleSelection: Bool {
+        let selected = mailState.selected
+        return !selected.isEmpty && visibleItems().contains { selected.contains($0.id) }
+    }
+
+    func openSelected(_ ids: Set<String>) {
+        let targets = visibleItems().filter { ids.contains($0.id) }.prefix(5)
+        for item in targets { NSWorkspace.shared.open(GmailLinks.thread(email: item.email, threadId: item.thread.id)) }
+    }
+
+    func markReadSelected(_ ids: Set<String>) {
+        applyToSelection(ids) { markRead(email: $0.email, threadId: $0.thread.id) }
+    }
+
+    func trashSelected(_ ids: Set<String>) {
+        applyToSelection(ids) { trash(email: $0.email, threadId: $0.thread.id) }
+    }
+
+    private func applyToSelection(_ ids: Set<String>, _ action: (ListedThread) -> Void) {
+        let items = visibleItems()
+        let targets = items.filter { ids.contains($0.id) }
+        guard !targets.isEmpty else { return }
+        let removed = Set(targets.map(\.id))
+        let next = MailList.selectionAfterRemoving(removed, from: items)
+        for target in targets { action(target) }
+        if mailState.selected.isDisjoint(with: removed) { return }
+        mailState.selected = next.map { [$0] } ?? []
+    }
+
+    func requestMarkAllRead() {
+        let withUnread = accounts.filter { ($0.email == mailboxEmail || mailboxEmail == nil) && $0.unread > 0 }
+        if mailboxEmail == nil && withUnread.count > 1 { mailState.confirmingMarkAll = true } else { markAllReadInMailbox() }
+    }
+
+    func markAllReadInMailbox() {
+        let email = mailboxEmail
+        for account in accounts where (email == nil || account.email == email) && account.unread > 0 {
+            markAllRead(email: account.email)
+        }
+        mailState.selected = []
     }
 
     func popoverWillOpen() {

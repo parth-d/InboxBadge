@@ -7,7 +7,7 @@ SIGN_NAME := InboxBadge Local Signing
 SIGN_KC := $(HOME)/Library/Keychains/inboxbadge-signing.keychain-db
 SIGN_PW := $(HOME)/.inboxbadge-signing-pw
 
-.PHONY: test build app install run logs clean signing-identity
+.PHONY: test build app install run logs clean signing-identity icon
 
 test:
 	swift test $(TEST_FLAGS)
@@ -19,7 +19,9 @@ app: build
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS
 	cp .build/release/InboxBadge $(APP)/Contents/MacOS/InboxBadge
+	mkdir -p $(APP)/Contents/Resources
 	cp Resources/Info.plist $(APP)/Contents/Info.plist
+	cp Resources/AppIcon.icns $(APP)/Contents/Resources/AppIcon.icns
 	@if [ -f "$(SIGN_KC)" ] && [ -f "$(SIGN_PW)" ]; then \
 	  security unlock-keychain -p "$$(cat $(SIGN_PW))" "$(SIGN_KC)" && \
 	  codesign --force --sign "$(SIGN_NAME)" --keychain "$(SIGN_KC)" --options runtime --entitlements Resources/InboxBadge.entitlements $(APP); \
@@ -39,6 +41,9 @@ run:
 
 logs:
 	log show --last 15m --info --debug --predicate 'subsystem == "$(BUNDLE_ID)"'
+
+icon:
+	tools/make-icon.sh
 
 signing-identity:
 	tools/create-signing-identity.sh
