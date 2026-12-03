@@ -65,13 +65,14 @@ Signing: `make app` uses a self-signed identity if one exists, otherwise an ad-h
 | Not Spam (in a Spam mailbox) | ⇧⌘J |
 | Open in Gmail (up to 5 at once) | Return, double-click or ⌘O |
 | Open the current mailbox in Gmail | ⇧⌘O |
+| Show or hide read mail (Inbox) | ⇧⌘R |
 | Filter the list | ⌘F |
 | Show or hide the sidebar | ⌃⌘S |
 | Settings | ⌘, |
 
 With the spam section switched on in Settings, each account also gets a row under **Spam** in the sidebar. It lists the newest 30 spam threads (sender, subject, age; read ones in regular type), fetched when you select it and not polled. Rows can be opened in Gmail, marked as read, moved to the Inbox (**Not Spam**) or moved to Trash; the toolbar's menu applies to the whole Spam folder.
 
-Selecting an account in the sidebar shows its **Inbox**: read and unread mail together (unread has a blue dot and bold sender), newest first, up to the number set in Settings (**Emails per account in the window**: 25, 50, 100 or 200; default 50). The toolbar's *Unread Only* switch filters it. The list is fetched when you select the account, when the window is focused and when the poll sees a change, and is released when the window closes; each message's sender and subject is fetched once and cached, so a 200-mail inbox costs 200 requests the first time and a few after that. **All Unread** is unchanged: the newest 20 unread threads of each account.
+Selecting an account in the sidebar shows its **Inbox**: read and unread mail together (unread has a blue dot and bold sender), newest first, up to the number set in Settings (**Emails per account in the window**: 25, 50, 100 or 200; default 50). Read mail can be hidden: the toolbar's *All Mail / Unread Only* menu, **View → Show Read Mail** (⇧⌘R) or Settings → *Show read mail in the window* (remembered). The list is fetched when you select the account, when the window is focused and when the poll sees a change, and is released when the window closes; each message's sender and subject is fetched once and cached, so a 200-mail inbox costs 200 requests the first time and a few after that. **All Unread** is unchanged: the newest 20 unread threads of each account.
 
 To open a mailbox in Gmail itself: the toolbar's *Open Mailbox in Gmail* button, **File → Open Mailbox in Gmail** (⇧⌘O), or right-click an account or Spam row in the sidebar.
 

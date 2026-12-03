@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc func trashSelected() { model.trashSelected(model.mailState.selected) }
     @objc func markAllRead() { model.requestMarkAllRead() }
+    @objc func toggleReadMail() { model.mailState.unreadOnly.toggle() }
     @objc func openMailbox() { model.openMailboxInGmail() }
     @objc func markAllAccountsRead() { model.markAllReadEverywhere() }
     @objc func notSpamSelected() { model.notSpamSelected(model.mailState.selected) }
@@ -86,6 +87,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return mailWindow.isKey && model.hasVisibleSelection
         case #selector(trashSelected):
             return mailWindow.isKey && model.hasVisibleSelection && !editing
+        case #selector(toggleReadMail):
+            item.state = model.mailState.unreadOnly ? .off : .on
+            return mailWindow.isKey && model.isInboxMailbox
         case #selector(openMailbox):
             return mailWindow.isKey && model.canOpenMailboxInGmail
         case #selector(notSpamSelected):

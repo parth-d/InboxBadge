@@ -205,10 +205,17 @@ private struct MailSplitView: View {
                 .disabled(state.selected.isEmpty)
                 .help(spamAccount == nil ? "Move the selected mail to Trash (⌘⌫)" : "Move the selected mail to Trash (⌘⌫ or ⇧⌘U)")
             if inboxAccount != nil {
-                Toggle(isOn: Binding(get: { state.unreadOnly }, set: { state.unreadOnly = $0 })) {
-                    Label("Unread Only", systemImage: "line.3.horizontal.decrease.circle")
+                Menu {
+                    Picker("Show", selection: Binding(get: { state.unreadOnly }, set: { state.unreadOnly = $0 })) {
+                        Text("All Mail").tag(false)
+                        Text("Unread Only").tag(true)
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(state.unreadOnly ? "Unread Only" : "All Mail", systemImage: "line.3.horizontal.decrease.circle")
+                        .labelStyle(.titleAndIcon)
                 }
-                .help("Show only unread mail")
+                .help("Show read mail or only unread (View menu: Show Read Mail, ⇧⌘R)")
             }
             Button { openMailboxInGmail() } label: { Label("Open Mailbox in Gmail", systemImage: "arrow.up.right.square") }
                 .disabled(mailbox == .allUnread)

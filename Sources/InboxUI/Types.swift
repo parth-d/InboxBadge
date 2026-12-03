@@ -86,7 +86,9 @@ public final class MailWindowState {
     public var mailbox: MailboxSelection = .allUnread
     public var selected: Set<String> = []
     public var query = ""
-    public var unreadOnly = false
+    public var unreadOnly: Bool = UserDefaults.standard.bool(forKey: "unreadOnly") {
+        didSet { UserDefaults.standard.set(unreadOnly, forKey: "unreadOnly") }
+    }
     public var inboxLimit = 50
 
     public init() {}

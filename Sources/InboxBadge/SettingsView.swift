@@ -26,6 +26,7 @@ struct SettingsView: View {
                 Picker("Emails per account in the window", selection: Binding(get: { model.inboxLimit }, set: { model.inboxLimit = $0 })) {
                     ForEach(AppModel.inboxLimitChoices, id: \.self) { Text("\($0)").tag($0) }
                 }
+                Toggle("Show read mail in the window", isOn: Binding(get: { !model.mailState.unreadOnly }, set: { model.mailState.unreadOnly = !$0 }))
                 Toggle("Open window at launch", isOn: Binding(get: { model.openWindowAtLaunch }, set: { model.openWindowAtLaunch = $0 }))
                 Toggle("Open at login", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
                 if let error = model.loginItemError { Text(error).font(.caption).foregroundStyle(.red) }

@@ -53,6 +53,8 @@ enum AppMenu {
         }
         _ = submenu("View") { m in
             add(m, "Show/Hide Sidebar", #selector(NSSplitViewController.toggleSidebar(_:)), "s", [.command, .control])
+            add(m, "Show Read Mail", #selector(AppDelegate.toggleReadMail), "r", [.command, .shift], target: target)
+            m.addItem(.separator())
             add(m, "Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
         }
         _ = submenu("Mailbox") { m in

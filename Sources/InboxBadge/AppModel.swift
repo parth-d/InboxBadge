@@ -218,6 +218,7 @@ final class AppModel {
     }
 
     var isSpamMailbox: Bool { spamEmail != nil }
+    var isInboxMailbox: Bool { mailboxEmail != nil }
 
     private func visibleItems() -> [ListedThread] {
         if let email = spamEmail, let account = accounts.first(where: { $0.email == email }) {
