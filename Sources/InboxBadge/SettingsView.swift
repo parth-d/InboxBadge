@@ -40,6 +40,19 @@ struct SettingsView: View {
                     if model.hasClient { model.startSignIn(clientJSON: nil) } else { model.showImporter = true }
                 }
                 .disabled(model.isSigningIn)
+                if !model.accounts.isEmpty && model.hasClient {
+                    Button("Sign in again to all accounts") { model.reauthenticateAll() }
+                        .disabled(!model.reauthenticating.isEmpty)
+                    Text("Opens one browser tab per account. Google ends sign-ins after 7 days while the app is in testing.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if !model.reauthenticating.isEmpty {
+                    HStack {
+                        Text("Waiting for Google in your browser (\(model.reauthenticating.count))…").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Cancel") { model.cancelReauth() }
+                    }
+                }
                 if !model.hasClient {
                     Text("One-time setup: choose the Google OAuth client JSON you downloaded from Google Cloud. InboxBadge keeps it in the Keychain and uses it for every account.")
                         .font(.caption).foregroundStyle(.secondary)
@@ -86,6 +99,12 @@ private struct AccountRow: View {
                 .disabled(isFirst).help("Move up")
             Button { model.move(account.email, by: 1) } label: { Image(systemName: "chevron.down") }
                 .disabled(isLast).help("Move down")
+            Button { model.reauthenticate(account.email) } label: {
+                Image(systemName: "arrow.clockwise")
+                    .foregroundStyle(account.status == .reauthRequired ? Color.orange : Color.secondary)
+            }
+            .disabled(model.reauthenticating.contains(account.email) || !model.hasClient)
+            .help("Sign in again without removing the account")
             Button(role: .destructive) { Task { await model.removeAccount(account.email) } } label: { Image(systemName: "trash") }
                 .help("Remove this account")
         }

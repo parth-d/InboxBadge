@@ -101,7 +101,7 @@ final class OneShot<T>: @unchecked Sendable {
 }
 
 public enum SignIn {
-    public static func run(client: OAuthClient, loginHint: String? = nil, transport: HTTPTransport,
+    public static func run(client: OAuthClient, loginHint: String? = nil, expectedEmail: String? = nil, transport: HTTPTransport,
                            timeout: TimeInterval = 300,
                            openURL: @escaping @Sendable (URL) -> Void) async throws -> StoredAccount {
         let listener = try LoopbackListener()
@@ -129,6 +129,9 @@ public enum SignIn {
         guard let refresh = grant.refreshToken else { throw InboxError.malformed("no refresh token") }
         let tokens = TokenProvider(client: client, refreshToken: refresh, transport: transport, initial: grant)
         let profile = try await GmailClient(tokens: tokens, transport: transport).profile()
+        if let expectedEmail, profile.email.lowercased() != expectedEmail.lowercased() {
+            throw InboxError.wrongAccount(expected: expectedEmail, got: profile.email)
+        }
         return StoredAccount(email: profile.email, client: client, refreshToken: refresh)
     }
 }

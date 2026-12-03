@@ -17,7 +17,8 @@ extension AppModel {
             checkNow: { Task { await self.checkNow() } },
             openSettings: { self.openSettings() },
             quit: { NSApp.terminate(nil) },
-            openWindow: { self.presentMailWindow() })
+            openWindow: { self.presentMailWindow() },
+            reauth: { self.reauthenticate($0) })
     }
 }
 

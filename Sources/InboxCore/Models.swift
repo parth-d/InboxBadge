@@ -86,6 +86,7 @@ public enum InboxError: Error, Equatable {
     case http(Int)
     case malformed(String)
     case authorization(String)
+    case wrongAccount(expected: String, got: String)
 }
 
 public struct MailThread: Equatable, Sendable, Identifiable {

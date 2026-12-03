@@ -97,6 +97,29 @@ struct LoopbackTests {
         #expect(body.contains("code=the-code"))
     }
 
+    @Test func signInPassesLoginHintToTheAuthorizationURL() async throws {
+        nonisolated(unsafe) var hint: String?
+        let opener = browser(code: "c")
+        _ = try await SignIn.run(client: testClient, loginHint: "me@x.com", transport: tokenAndProfileTransport()) { url in
+            hint = URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.first { $0.name == "login_hint" }?.value
+            opener(url)
+        }
+        #expect(hint == "me@x.com")
+    }
+
+    @Test func signInKeepsTheAccountWhenTheExpectedEmailMatchesIgnoringCase() async throws {
+        let account = try await SignIn.run(client: testClient, expectedEmail: "ME@X.com",
+                                           transport: tokenAndProfileTransport(), openURL: browser(code: "c"))
+        #expect(account.email == "me@x.com")
+    }
+
+    @Test func signInRejectsADifferentAccountThanExpected() async {
+        await #expect(throws: InboxError.wrongAccount(expected: "other@x.com", got: "me@x.com")) {
+            _ = try await SignIn.run(client: testClient, expectedEmail: "other@x.com",
+                                     transport: tokenAndProfileTransport(), openURL: browser(code: "c"))
+        }
+    }
+
     @Test func signInRejectsStateMismatch() async {
         await #expect(throws: InboxError.malformed("callback")) {
             _ = try await SignIn.run(client: testClient, transport: tokenAndProfileTransport(),

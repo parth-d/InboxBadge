@@ -11,6 +11,7 @@ let log = Logger(subsystem: "io.github.parth-d.InboxBadge", category: "app")
 final class AppModel {
     private(set) var accounts: [AccountView] = []
     private(set) var isSigningIn = false
+    private(set) var reauthenticating: Set<String> = []
     var signInError: String?
     var showImporter = false
     var showSpam: Bool = UserDefaults.standard.bool(forKey: "showSpam") {
@@ -65,6 +66,7 @@ final class AppModel {
     @ObservationIgnored private var runtimes: [String: Runtime] = [:]
     @ObservationIgnored private var storedClient: OAuthClient?
     @ObservationIgnored private var signInTask: Task<Void, Never>?
+    @ObservationIgnored private var reauthTasks: [String: Task<Void, Never>] = [:]
 
     @ObservationIgnored let mailState = MailWindowState()
     @ObservationIgnored var presentMailWindow: () -> Void = {}
@@ -114,6 +116,36 @@ final class AppModel {
     }
 
     func cancelSignIn() { signInTask?.cancel() }
+
+    func reauthenticate(_ email: String) {
+        guard reauthTasks[email] == nil, let client = storedClient else { return }
+        signInError = nil
+        reauthenticating.insert(email)
+        reauthTasks[email] = Task {
+            defer {
+                reauthenticating.remove(email)
+                reauthTasks[email] = nil
+            }
+            do {
+                let account = try await SignIn.run(client: client, loginHint: email, expectedEmail: email, transport: transport) { url in
+                    Task { @MainActor in NSWorkspace.shared.open(url) }
+                }
+                try store.save(account)
+                if let old = runtimes[email] { await old.loop.stop() }
+                startRuntime(for: account)
+                setStatus(.starting, for: email)
+            } catch {
+                if Task.isCancelled { log.info("re-sign-in cancelled"); return }
+                let line = "\(email): \(Self.describe(error))"
+                signInError = signInError.map { $0 + "\n" + line } ?? line
+                log.error("re-sign-in failed: \(Self.describe(error), privacy: .public)")
+            }
+        }
+    }
+
+    func reauthenticateAll() { for account in accounts { reauthenticate(account.email) } }
+
+    func cancelReauth() { for task in reauthTasks.values { task.cancel() } }
 
     private func addAccount(clientJSON: Data?) async {
         isSigningIn = true
@@ -519,6 +551,7 @@ final class AppModel {
         case InboxError.authorization(let reason): return "Google refused: \(reason)"
         case InboxError.cancelled: return "Sign-in timed out"
         case InboxError.reauthRequired: return "Sign in again"
+        case InboxError.wrongAccount(let expected, let got): return "Signed in as \(got), expected \(expected)"
         case InboxError.malformed(let what): return what == "client json" ? "That is not a Google client JSON" : "Unexpected response (\(what))"
         case is URLError: return "Offline"
         default: return "Something went wrong"

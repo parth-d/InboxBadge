@@ -270,7 +270,11 @@ private struct MailSplitView: View {
                 } description: {
                     Text("Google no longer accepts the saved sign-in for \(scoped[0].email).")
                 } actions: {
-                    Button("Open Settings") { actions.account.openSettings() }
+                    HStack {
+                        Button("Sign in again") { actions.account.reauth(scoped[0].email) }
+                            .buttonStyle(.borderedProminent)
+                        Button("Open Settings") { actions.account.openSettings() }
+                    }
                 }
             } else if scoped.allSatisfy({ $0.status == .starting }) {
                 ProgressView()

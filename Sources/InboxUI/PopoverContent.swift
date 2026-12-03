@@ -134,19 +134,24 @@ private struct AccountCard: View {
     @ViewBuilder private var banner: some View {
         switch account.status {
         case .reauthRequired:
-            statusLine("Sign in again in Settings", symbol: "exclamationmark.triangle.fill", color: .orange)
+            statusLine("Sign in again", symbol: "exclamationmark.triangle.fill", color: .orange) {
+                Button("Sign in") { actions.reauth(account.email) }
+                    .buttonStyle(.borderless).font(.system(size: 12))
+            }
         case .error(let message):
-            statusLine(message, symbol: "wifi.exclamationmark", color: .secondary)
+            statusLine(message, symbol: "wifi.exclamationmark", color: .secondary) { EmptyView() }
         case .starting, .ok:
             EmptyView()
         }
     }
 
-    private func statusLine(_ text: String, symbol: String, color: Color) -> some View {
+    private func statusLine<Trailing: View>(_ text: String, symbol: String, color: Color,
+                                            @ViewBuilder trailing: () -> Trailing) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol).font(.system(size: 11))
             Text(text).font(.system(size: 12))
             Spacer(minLength: 0)
+            trailing()
         }
         .foregroundStyle(color)
         .padding(.horizontal, 12).padding(.bottom, 8)

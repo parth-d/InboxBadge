@@ -48,12 +48,14 @@ public struct PopoverActions {
     public var openSettings: () -> Void
     public var quit: () -> Void
     public var openWindow: () -> Void
+    public var reauth: (_ email: String) -> Void
 
     public init(openThread: @escaping (String, String) -> Void, markRead: @escaping (String, String) -> Void,
                 trash: @escaping (String, String) -> Void, markAllRead: @escaping (String) -> Void,
                 openInbox: @escaping (String) -> Void, openSpam: @escaping (String) -> Void,
                 markSpamRead: @escaping (String) -> Void, trashSpam: @escaping (String) -> Void, checkNow: @escaping () -> Void,
-                openSettings: @escaping () -> Void, quit: @escaping () -> Void, openWindow: @escaping () -> Void = {}) {
+                openSettings: @escaping () -> Void, quit: @escaping () -> Void, openWindow: @escaping () -> Void = {},
+                reauth: @escaping (String) -> Void = { _ in }) {
         self.openThread = openThread
         self.markRead = markRead
         self.trash = trash
@@ -66,6 +68,7 @@ public struct PopoverActions {
         self.openSettings = openSettings
         self.quit = quit
         self.openWindow = openWindow
+        self.reauth = reauth
     }
 
     public static let none = PopoverActions(openThread: { _, _ in }, markRead: { _, _ in }, trash: { _, _ in },

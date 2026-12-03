@@ -142,3 +142,5 @@ Sources/InboxCore/GmailClient.swift@@@("fields", "id,internalDate,labelIds,paylo
 Sources/InboxCore/GmailClient.swift@@@("maxResults", "500"), ("fields", "messages(threadId)"),@@@("maxResults", "500"),@@@listingsAndMetadataAskForPartialResponses
 Sources/InboxCore/InboxLister.swift@@@let missing = refs.filter { cache[$0.id] == nil }@@@let missing = refs@@@fetchesMetadataOnlyForMessagesItHasNotSeen
 Sources/InboxCore/InboxLister.swift@@@cache = cache.filter { keep.contains($0.key) }@@@cache = cache.filter { _ in true }@@@forgetsMessagesThatLeftTheWindow
+Sources/InboxCore/Loopback.swift@@@if let expectedEmail, profile.email.lowercased() != expectedEmail.lowercased() {@@@if let expectedEmail, profile.email.lowercased() == "\u{0}" + expectedEmail {@@@signInRejectsADifferentAccountThanExpected
+Sources/InboxCore/Loopback.swift@@@profile.email.lowercased() != expectedEmail.lowercased()@@@profile.email != expectedEmail@@@signInKeepsTheAccountWhenTheExpectedEmailMatchesIgnoringCase

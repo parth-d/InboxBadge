@@ -49,7 +49,7 @@ Signing: `make app` uses a self-signed identity if one exists, otherwise an ad-h
 
 - **No notifications**: System Settings → Notifications → InboxBadge → Allow. macOS asks only once.
 - **Keychain asks for your password after you rebuild**: choose Always Allow. macOS ties the permission to the exact build, so each rebuild asks once (one item holds all accounts). A downloaded or unchanged build asks once.
-- **"Sign in again"**: the refresh token is gone (password change, access revoked, or the 7-day Testing expiry). Remove the account in Settings and add it again.
+- **"Sign in again"**: the refresh token is gone (password change, access revoked, or the 7-day Testing expiry). Click the circular-arrow button on the account in Settings (or **Sign in again** in the popover or window) and approve in the browser; the account stays. **Sign in again to all accounts** in Settings opens one tab per account, and doing it before the week ends resets the 7-day clock.
 - **Settings → Open at login is greyed or flips back**: approve it under System Settings → General → Login Items.
 - **Count differs from Gmail's sidebar**: the count is the Inbox label's unread thread count, the same figure Gmail shows; Spam and Trash are not included.
 
