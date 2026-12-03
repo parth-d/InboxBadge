@@ -80,4 +80,13 @@ struct MailListTests {
         #expect(MailList.visible(accounts, only: nil, query: "invoice").map(\.thread.id) == ["b1", "a1"])
         #expect(MailList.visible(accounts, only: "gone@x", query: "").isEmpty)
     }
+
+    @Test func inboxListShowsReadMailUnlessFilteredAndFallsBackToTheUnreadList() {
+        let loaded = [MailThread(thread: thread("r", age: 5), isUnread: false), MailThread(thread: thread("u", age: 9), isUnread: true)]
+        let fallback = [thread("f", age: 1)]
+        #expect(MailList.inbox(email: "a@x", loaded: loaded, fallback: fallback, unreadOnly: false, query: "").map(\.thread.id) == ["r", "u"])
+        #expect(MailList.inbox(email: "a@x", loaded: loaded, fallback: fallback, unreadOnly: true, query: "").map(\.thread.id) == ["u"])
+        #expect(MailList.inbox(email: "a@x", loaded: nil, fallback: fallback, unreadOnly: true, query: "").map(\.thread.id) == ["f"])
+        #expect(MailList.inbox(email: "a@x", loaded: loaded, fallback: fallback, unreadOnly: false, query: "zzz").isEmpty)
+    }
 }

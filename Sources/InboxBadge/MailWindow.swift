@@ -6,6 +6,7 @@ final class MailWindow: NSObject, NSWindowDelegate {
     private static let frameName = "InboxBadgeMailWindow"
     private(set) var window: NSWindow?
     var onBecomeKey: (() -> Void)?
+    var onClose: (() -> Void)?
 
     var isKey: Bool { window != nil && NSApp.keyWindow === window }
 
@@ -54,6 +55,7 @@ final class MailWindow: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let window = self.window, !window.isVisible else { return }
+            self.onClose?()
             window.contentViewController = nil
             NSApp.setActivationPolicy(.accessory)
         }

@@ -34,6 +34,12 @@ public enum MailList {
         filter(unified(accounts.filter { email == nil || $0.email == email }), query: query)
     }
 
+    public static func inbox(email: String, loaded: [MailThread]?, fallback: [UnreadThread], unreadOnly: Bool, query: String) -> [ListedThread] {
+        var list = loaded ?? fallback.map { MailThread(thread: $0, isUnread: true) }
+        if unreadOnly { list = list.filter(\.isUnread) }
+        return filter(list.map { ListedThread(email: email, thread: $0.thread) }, query: query)
+    }
+
     public static func filter(_ items: [ListedThread], query: String) -> [ListedThread] {
         let terms = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         guard !terms.isEmpty else { return items }

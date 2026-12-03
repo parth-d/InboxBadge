@@ -88,6 +88,18 @@ public enum InboxError: Error, Equatable {
     case authorization(String)
 }
 
+public struct MailThread: Equatable, Sendable, Identifiable {
+    public let thread: UnreadThread
+    public var isUnread: Bool
+
+    public init(thread: UnreadThread, isUnread: Bool) {
+        self.thread = thread
+        self.isUnread = isUnread
+    }
+
+    public var id: String { thread.id }
+}
+
 public struct SpamSummary: Equatable, Sendable {
     public var unread: Int
     public var total: Int
@@ -123,6 +135,10 @@ public enum SenderName {
 public enum GmailLinks {
     public static func thread(email: String, threadId: String) -> URL {
         URL(string: "https://mail.google.com/mail/?authuser=\(FormEncoding.escape(email))#inbox/\(threadId)")!
+    }
+
+    public static func spamThread(email: String, threadId: String) -> URL {
+        URL(string: "https://mail.google.com/mail/?authuser=\(FormEncoding.escape(email))#spam/\(threadId)")!
     }
 
     public static func spam(email: String) -> URL {

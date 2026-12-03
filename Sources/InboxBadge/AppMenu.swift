@@ -36,6 +36,7 @@ enum AppMenu {
         }
         _ = submenu("File") { m in
             add(m, "Open in Gmail", #selector(AppDelegate.openSelected), "o", target: target)
+            add(m, "Open Mailbox in Gmail", #selector(AppDelegate.openMailbox), "o", [.command, .shift], target: target)
             m.addItem(.separator())
             add(m, "Close Window", #selector(NSWindow.performClose(_:)), "w")
         }
@@ -60,7 +61,10 @@ enum AppMenu {
             add(m, "Mark as Read", #selector(AppDelegate.markSelectedRead), "u", [.command, .shift], target: target)
             add(m, "Move to Trash", #selector(AppDelegate.trashSelected), "\u{8}", [.command], target: target)
             m.addItem(.separator())
-            add(m, "Mark All as Read", #selector(AppDelegate.markAllRead), "u", [.command, .option, .shift], target: target)
+            add(m, "Not Spam", #selector(AppDelegate.notSpamSelected), "j", [.command, .shift], target: target)
+            m.addItem(.separator())
+            add(m, "Mark All as Read in This Mailbox", #selector(AppDelegate.markAllRead), "a", [.command, .shift], target: target)
+            add(m, "Mark All Accounts as Read", #selector(AppDelegate.markAllAccountsRead), "a", [.command, .option], target: target)
         }
         let window = submenu("Window") { m in
             add(m, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")

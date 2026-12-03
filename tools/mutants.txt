@@ -22,7 +22,6 @@ Sources/InboxCore/GmailClient.swift@@@if attempt == 0 { await tokens.invalidate(
 Sources/InboxCore/GmailClient.swift@@@if status == 404 { throw InboxError.notFound }@@@if status == 404 { throw InboxError.http(404) }@@@historyExpiredOn404
 Sources/InboxCore/GmailClient.swift@@@guard status == 200 || status == 204 else { throw InboxError.http(status) }@@@guard status == 200 || status == 204 else { throw InboxError.http(0) }@@@serverErrorSurfacesStatus
 Sources/InboxCore/GmailClient.swift@@@if seen.insert(thread).inserted {@@@if true {@@@unreadRefsDedupeThreadsKeepOrderAndLimit
-Sources/InboxCore/GmailClient.swift@@@if refs.count == limit { break }@@@if refs.count == limit + 100 { break }@@@unreadRefsDedupeThreadsKeepOrderAndLimit
 Sources/InboxCore/GmailClient.swift@@@return any ? .changed(historyId: latest, added: added) : .unchanged(historyId: latest)@@@return any ? .unchanged(historyId: latest) : .changed(historyId: latest, added: added)@@@historyUnchangedWhenNoRecords
 Sources/InboxCore/GmailClient.swift@@@("labelId", "INBOX")@@@("labelId", "UNREAD")@@@historyUnchangedWhenNoRecords
 Sources/InboxCore/GmailClient.swift@@@catch InboxError.notFound { return .expired }@@@catch InboxError.notFound { return .unchanged(historyId: startHistoryId) }@@@historyExpiredOn404
@@ -124,3 +123,22 @@ Sources/InboxCore/MailList.swift@@@guard let last = items.lastIndex(where: { rem
 Sources/InboxCore/MailList.swift@@@accounts.filter { email == nil || $0.email == email }@@@accounts.filter { _ in true }@@@visibleListIsScopedToOneAccountAndFiltered
 Sources/InboxCore/MailList.swift@@@filter(unified(accounts.filter { email == nil || $0.email == email }), query: query)@@@unified(accounts.filter { email == nil || $0.email == email })@@@visibleListIsScopedToOneAccountAndFiltered
 Sources/InboxCore/MailList.swift@@@if let next = items[(last + 1)...].first { return next.id }@@@if let next = items[(last + 1)...].last { return next.id }@@@selectionMovesToTheNextRowAfterRemoval
+Sources/InboxCore/GmailClient.swift@@@("labelIds", "SPAM"), ("includeSpamTrash", "true"), ("maxResults", String(max(limit * 2, 25))),@@@("labelIds", "SPAM"), ("maxResults", String(max(limit * 2, 25))),@@@spamThreadsListsTheSpamFolderOncePerThreadWithUnreadFlags
+Sources/InboxCore/GmailClient.swift@@@isUnread: $0.labelIds.contains("UNREAD")@@@isUnread: true@@@spamThreadsListsTheSpamFolderOncePerThreadWithUnreadFlags
+Sources/InboxCore/GmailClient.swift@@@body: ["addLabelIds": ["INBOX"], "removeLabelIds": ["SPAM"]]@@@body: ["removeLabelIds": ["SPAM"]]@@@notSpamMovesTheThreadToTheInbox
+Sources/InboxCore/Models.swift@@@#spam/\(threadId)@@@#inbox/\(threadId)@@@spamThreadLinkOpensTheSpamFolder
+Sources/InboxCore/InboxLister.swift@@@MailThread(thread: $0, isUnread: unread.contains(ref.threadId))@@@MailThread(thread: $0, isUnread: false)@@@listsReadAndUnreadInboxThreadsNewestFirstUpToTheLimit
+Sources/InboxCore/InboxLister.swift@@@MailThread(thread: $0, isUnread: unread.contains(ref.threadId))@@@MailThread(thread: $0, isUnread: !unread.contains(ref.threadId))@@@fetchesMetadataOnlyForMessagesItHasNotSeen
+Sources/InboxCore/GmailClient.swift@@@("labelIds", "INBOX"), ("labelIds", "UNREAD"), ("maxResults", "500")@@@("labelIds", "INBOX"), ("maxResults", "500")@@@asksForTheInboxAndForTheUnreadSubset
+Sources/InboxCore/GmailClient.swift@@@("labelIds", "INBOX"), ("maxResults", String(min(500, max(limit * 3, 50)))), ("fields", "messages(id,threadId)"),@@@("labelIds", "INBOX"), ("labelIds", "UNREAD"), ("maxResults", String(min(500, max(limit * 3, 50)))), ("fields", "messages(id,threadId)"),@@@listsReadAndUnreadInboxThreadsNewestFirstUpToTheLimit
+Sources/InboxCore/MailList.swift@@@if unreadOnly { list = list.filter(\.isUnread) }@@@if !unreadOnly { list = list.filter(\.isUnread) }@@@inboxListShowsReadMailUnlessFilteredAndFallsBackToTheUnreadList
+Sources/InboxCore/MailList.swift@@@var list = loaded ?? fallback.map { MailThread(thread: $0, isUnread: true) }@@@var list = loaded ?? []@@@inboxListShowsReadMailUnlessFilteredAndFallsBackToTheUnreadList
+Sources/InboxCore/GmailClient.swift@@@if refs.count == limit { break }<NL>        }<NL>        let metas = try await metadata(for: refs)@@@if refs.count == limit + 100 { break }<NL>        }<NL>        let metas = try await metadata(for: refs)@@@spamThreadsStopsAtTheLimit
+Sources/InboxCore/GmailClient.swift@@@do { return (index, try await self.metadata(of: ref)) } catch InboxError.notFound { return (index, nil) }@@@do { return (index, try await self.metadata(of: ref)) } catch InboxError.http(999) { return (index, nil) }@@@spamThreadsListsTheSpamFolderOncePerThreadWithUnreadFlags
+Sources/InboxCore/GmailClient.swift@@@results[index] = meta@@@results[0] = meta@@@metadataBatchKeepsOrderAndNeverExceedsTheConcurrencyLimit
+Sources/InboxCore/GmailClient.swift@@@while next < min(concurrency, refs.count) { spawn(next, &group); next += 1 }@@@while next < refs.count { spawn(next, &group); next += 1 }@@@metadataBatchKeepsOrderAndNeverExceedsTheConcurrencyLimit
+Sources/InboxCore/GmailClient.swift@@@if next < refs.count { spawn(next, &group); next += 1 }@@@if next < refs.count { spawn(next, &group); spawn(next, &group); next += 1 }@@@metadataBatchKeepsOrderAndNeverExceedsTheConcurrencyLimit
+Sources/InboxCore/GmailClient.swift@@@("fields", "id,internalDate,labelIds,payload/headers"),@@@("fields", "id"),@@@listingsAndMetadataAskForPartialResponses
+Sources/InboxCore/GmailClient.swift@@@("maxResults", "500"), ("fields", "messages(threadId)"),@@@("maxResults", "500"),@@@listingsAndMetadataAskForPartialResponses
+Sources/InboxCore/InboxLister.swift@@@let missing = refs.filter { cache[$0.id] == nil }@@@let missing = refs@@@fetchesMetadataOnlyForMessagesItHasNotSeen
+Sources/InboxCore/InboxLister.swift@@@cache = cache.filter { keep.contains($0.key) }@@@cache = cache.filter { _ in true }@@@forgetsMessagesThatLeftTheWindow

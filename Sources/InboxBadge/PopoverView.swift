@@ -39,6 +39,9 @@ struct MailWindowView: View {
             markRead: { model.markReadSelected($0) },
             trash: { model.trashSelected($0) },
             markAllRead: { model.requestMarkAllRead() },
-            confirmMarkAllRead: { model.markAllReadInMailbox() }))
+            confirmMarkAllRead: { model.markAllReadEverywhere() },
+            refreshSpam: { model.refreshSelectedSpam() },
+            notSpam: { model.notSpamSelected($0) },
+            refreshInbox: { model.refreshSelectedInbox() }))
     }
 }

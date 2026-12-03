@@ -49,6 +49,11 @@ struct BasicsTests {
         #expect(SenderName.display("  ") == "Unknown sender")
     }
 
+    @Test func spamThreadLinkOpensTheSpamFolder() {
+        #expect(GmailLinks.spamThread(email: "me@gmail.com", threadId: "abc").absoluteString
+                == "https://mail.google.com/mail/?authuser=me%40gmail.com#spam/abc")
+    }
+
     @Test func deepLinkUsesFormOne() {
         #expect(GmailLinks.thread(email: "me@gmail.com", threadId: "abc").absoluteString
                 == "https://mail.google.com/mail/?authuser=me%40gmail.com#inbox/abc")

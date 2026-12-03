@@ -16,6 +16,9 @@ public struct AccountView: Identifiable, Equatable, Sendable {
     public var threads: [UnreadThread]
     public var status: AccountStatus
     public var spam: SpamSummary?
+    public var spamThreads: [MailThread]?
+    public var inboxThreads: [MailThread]?
+    public var spamLoadFailed = false
 
     public var id: String { email }
     public var title: String { label.isEmpty ? email : label }
@@ -74,6 +77,7 @@ public struct PopoverActions {
 public enum MailboxSelection: Hashable, Sendable {
     case allUnread
     case account(String)
+    case spam(String)
 }
 
 @MainActor
@@ -83,6 +87,8 @@ public final class MailWindowState {
     public var selected: Set<String> = []
     public var query = ""
     public var confirmingMarkAll = false
+    public var unreadOnly = false
+    public var inboxLimit = 50
 
     public init() {}
 }
@@ -94,15 +100,22 @@ public struct MailWindowActions {
     public var trash: (Set<String>) -> Void
     public var markAllRead: () -> Void
     public var confirmMarkAllRead: () -> Void
+    public var refreshSpam: () -> Void
+    public var notSpam: (Set<String>) -> Void
+    public var refreshInbox: () -> Void
 
     public init(account: PopoverActions, open: @escaping (Set<String>) -> Void, markRead: @escaping (Set<String>) -> Void,
                 trash: @escaping (Set<String>) -> Void, markAllRead: @escaping () -> Void,
-                confirmMarkAllRead: @escaping () -> Void) {
+                confirmMarkAllRead: @escaping () -> Void, refreshSpam: @escaping () -> Void,
+                notSpam: @escaping (Set<String>) -> Void, refreshInbox: @escaping () -> Void) {
         self.account = account
         self.open = open
         self.markRead = markRead
         self.trash = trash
         self.markAllRead = markAllRead
         self.confirmMarkAllRead = confirmMarkAllRead
+        self.refreshSpam = refreshSpam
+        self.notSpam = notSpam
+        self.refreshInbox = refreshInbox
     }
 }

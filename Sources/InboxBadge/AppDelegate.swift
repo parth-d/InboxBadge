@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private let mailWindow = MailWindow()
     private var observers: [NSObjectProtocol] = []
+    private var iconKey = ""
 
     init(model: AppModel) {
         self.model = model
@@ -34,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = AppMenu.build(target: self)
         model.presentMailWindow = { [weak self] in self?.showMailWindow() }
         mailWindow.onBecomeKey = { [weak self] in self?.model.popoverWillOpen() }
+        mailWindow.onClose = { [weak self] in self?.model.windowDidClose() }
         track()
         if model.openWindowAtLaunch { showMailWindow() }
     }
@@ -56,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showMailWindow() {
         popover.performClose(nil)
+        model.mailWindowVisible = true
         mailWindow.show(model: model)
         model.popoverWillOpen()
     }
@@ -63,19 +66,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showSettings() { model.openSettings() }
     @objc func checkNow() { Task { await model.checkNow() } }
     @objc func openSelected() { model.openSelected(model.mailState.selected) }
-    @objc func markSelectedRead() { model.markReadSelected(model.mailState.selected) }
+    @objc func markSelectedRead() {
+        if model.isSpamMailbox { model.trashSelected(model.mailState.selected) } else { model.markReadSelected(model.mailState.selected) }
+    }
     @objc func trashSelected() { model.trashSelected(model.mailState.selected) }
     @objc func markAllRead() { model.requestMarkAllRead() }
+    @objc func openMailbox() { model.openMailboxInGmail() }
+    @objc func markAllAccountsRead() { model.requestMarkAllAccountsRead() }
+    @objc func notSpamSelected() { model.notSpamSelected(model.mailState.selected) }
     @objc func focusSearch() { mailWindow.focusSearch() }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         let editing = NSApp.keyWindow?.firstResponder is NSText
         switch item.action {
-        case #selector(openSelected), #selector(markSelectedRead):
+        case #selector(markSelectedRead):
+            item.title = model.isSpamMailbox && mailWindow.isKey ? "Move Spam to Trash" : "Mark as Read"
+            return mailWindow.isKey && model.hasVisibleSelection
+        case #selector(openSelected):
             return mailWindow.isKey && model.hasVisibleSelection
         case #selector(trashSelected):
             return mailWindow.isKey && model.hasVisibleSelection && !editing
-        case #selector(markAllRead), #selector(focusSearch):
+        case #selector(openMailbox):
+            return mailWindow.isKey && model.canOpenMailboxInGmail
+        case #selector(notSpamSelected):
+            return mailWindow.isKey && model.isSpamMailbox && model.hasVisibleSelection
+        case #selector(markAllRead), #selector(markAllAccountsRead), #selector(focusSearch):
             return mailWindow.isKey
         default:
             return true
@@ -93,6 +108,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func refreshIcon() {
         let unread = model.totalUnread
         let needsSignIn = model.accounts.contains { $0.status == .reauthRequired }
+        let key = "\(unread)|\(needsSignIn)"
+        guard key != iconKey else { return }
+        iconKey = key
         statusItem?.button?.title = unread > 0 ? " \(unread)" : ""
         statusItem?.button?.image = MenuBarIcon.image(dot: needsSignIn ? .systemOrange : (unread > 0 ? .systemRed : nil))
         NSApp.dockTile.badgeLabel = unread > 0 ? "\(unread)" : nil
